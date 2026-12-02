@@ -30,7 +30,8 @@ for mod in [
     "optuna.pruners",
     "celery",
     "celery.result",
-    "redis",
+    "wredis",
+    "wredis.hash",
     "app.celery_config",
 ]:
     if mod not in sys.modules:
@@ -64,11 +65,11 @@ def test_resolve_style_explicit_style_key():
     This test checks that passing style: 'segment' or style: 'classify'
     is preserved as lowercase string matching the supported task catalog.
     """
-    assert resolve_style({"style": "segment"}) == "segment"
-    assert resolve_style({"style": "CLASSIFY"}) == "classify"
-    assert resolve_style({"style": "pose"}) == "pose"
-    assert resolve_style({"style": "obb"}) == "obb"
-    assert resolve_style({"style": "detect"}) == "detect"
+    assert resolve_style({"style": "segment"}) == "segment"  # nosec B101
+    assert resolve_style({"style": "CLASSIFY"}) == "classify"  # nosec B101
+    assert resolve_style({"style": "pose"}) == "pose"  # nosec B101
+    assert resolve_style({"style": "obb"}) == "obb"  # nosec B101
+    assert resolve_style({"style": "detect"}) == "detect"  # nosec B101
 
 
 def test_resolve_style_explicit_task_key():
@@ -77,9 +78,9 @@ def test_resolve_style_explicit_task_key():
     This test checks interoperability with Ultralytics convention where the mode
     is defined under the 'task' parameter (e.g. task: 'segment').
     """
-    assert resolve_style({"task": "segment"}) == "segment"
-    assert resolve_style({"task": "classify"}) == "classify"
-    assert resolve_style({"task": "detect"}) == "detect"
+    assert resolve_style({"task": "segment"}) == "segment"  # nosec B101
+    assert resolve_style({"task": "classify"}) == "classify"  # nosec B101
+    assert resolve_style({"task": "detect"}) == "detect"  # nosec B101
 
 
 def test_resolve_style_inferred_from_model_name():
@@ -93,12 +94,12 @@ def test_resolve_style_inferred_from_model_name():
     - -obb.pt -> 'obb'
     - standard .pt -> fallback to 'detect'
     """
-    assert resolve_style({"model": "yolo11n-seg.pt"}) == "segment"
-    assert resolve_style({"model": "yolov8m-cls.pt"}) == "classify"
-    assert resolve_style({"model": "yolo11s-pose.pt"}) == "pose"
-    assert resolve_style({"model": "yolo11n-obb.pt"}) == "obb"
-    assert resolve_style({"model": "yolo11n.pt"}) == "detect"
-    assert resolve_style({"model": "yolov8x.pt"}) == "detect"
+    assert resolve_style({"model": "yolo11n-seg.pt"}) == "segment"  # nosec B101
+    assert resolve_style({"model": "yolov8m-cls.pt"}) == "classify"  # nosec B101
+    assert resolve_style({"model": "yolo11s-pose.pt"}) == "pose"  # nosec B101
+    assert resolve_style({"model": "yolo11n-obb.pt"}) == "obb"  # nosec B101
+    assert resolve_style({"model": "yolo11n.pt"}) == "detect"  # nosec B101
+    assert resolve_style({"model": "yolov8x.pt"}) == "detect"  # nosec B101
 
 
 def test_resolve_study_configuration_minimal_yaml():
@@ -124,21 +125,21 @@ def test_resolve_study_configuration_minimal_yaml():
 
     resolved = resolve_study_configuration(minimal_config)
 
-    assert resolved["style"] == "detect"
-    assert resolved["task"] == "detect"
-    assert resolved["type"] == "yolo"
+    assert resolved["style"] == "detect"  # nosec B101
+    assert resolved["task"] == "detect"  # nosec B101
+    assert resolved["type"] == "yolo"  # nosec B101
 
     sweeper = resolved["sweeper"]
-    assert sweeper["fitness"] == "metrics/mAP50-95(B)"
-    assert sweeper["direction"] == "maximize"
-    assert sweeper["sampler"] == "TPESampler"
-    assert sweeper["algorithm"] == "optuna"
-    assert sweeper["n_trials"] == 1
-    assert "study_detect_" in sweeper["study_name"]
+    assert sweeper["fitness"] == "metrics/mAP50-95(B)"  # nosec B101
+    assert sweeper["direction"] == "maximize"  # nosec B101
+    assert sweeper["sampler"] == "TPESampler"  # nosec B101
+    assert sweeper["algorithm"] == "optuna"  # nosec B101
+    assert sweeper["n_trials"] == 1  # nosec B101
+    assert "study_detect_" in sweeper["study_name"]  # nosec B101
 
-    assert resolved["train"]["batch"] == -1
-    assert resolved["extras"]["gpu"]["id"] == 0
-    assert resolved["extras"]["gpu"]["limit"] == 0.60
+    assert resolved["train"]["batch"] == -1  # nosec B101
+    assert resolved["extras"]["gpu"]["id"] == 0  # nosec B101
+    assert resolved["extras"]["gpu"]["limit"] == 0.60  # nosec B101
 
 
 def test_resolve_study_configuration_segmentation_task():
@@ -156,8 +157,8 @@ def test_resolve_study_configuration_segmentation_task():
     }
 
     resolved = resolve_study_configuration(config)
-    assert resolved["style"] == "segment"
-    assert resolved["sweeper"]["fitness"] == "metrics/mAP50-95(M)"
+    assert resolved["style"] == "segment"  # nosec B101
+    assert resolved["sweeper"]["fitness"] == "metrics/mAP50-95(M)"  # nosec B101
 
 
 def test_resolve_study_configuration_classification_task():
@@ -174,8 +175,8 @@ def test_resolve_study_configuration_classification_task():
     }
 
     resolved = resolve_study_configuration(config)
-    assert resolved["style"] == "classify"
-    assert resolved["sweeper"]["fitness"] == "metrics/accuracy_top1"
+    assert resolved["style"] == "classify"  # nosec B101
+    assert resolved["sweeper"]["fitness"] == "metrics/accuracy_top1"  # nosec B101
 
 
 def test_resolve_study_configuration_preserves_explicit_user_overrides():
@@ -213,11 +214,11 @@ def test_resolve_study_configuration_preserves_explicit_user_overrides():
 
     resolved = resolve_study_configuration(custom_config)
 
-    assert resolved["sweeper"]["fitness"] == "val/loss"
-    assert resolved["sweeper"]["direction"] == "minimize"
-    assert resolved["sweeper"]["sampler"] == "RandomSampler"
-    assert resolved["sweeper"]["n_trials"] == 20
-    assert resolved["sweeper"]["study_name"] == "custom_optuna_run"
-    assert resolved["train"]["batch"] == 32
-    assert resolved["extras"]["gpu"]["id"] == 1
-    assert resolved["extras"]["gpu"]["limit"] == 0.85
+    assert resolved["sweeper"]["fitness"] == "val/loss"  # nosec B101
+    assert resolved["sweeper"]["direction"] == "minimize"  # nosec B101
+    assert resolved["sweeper"]["sampler"] == "RandomSampler"  # nosec B101
+    assert resolved["sweeper"]["n_trials"] == 20  # nosec B101
+    assert resolved["sweeper"]["study_name"] == "custom_optuna_run"  # nosec B101
+    assert resolved["train"]["batch"] == 32  # nosec B101
+    assert resolved["extras"]["gpu"]["id"] == 1  # nosec B101
+    assert resolved["extras"]["gpu"]["limit"] == 0.85  # nosec B101
