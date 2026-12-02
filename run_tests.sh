@@ -1,4 +1,4 @@
 #!/bin/bash
-# Runs pytest inside a Docker container
+# Runs pytest inside a Docker container enforcing 0 bytecode artifacts
 echo "Running tests in Docker container..."
-docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v $(pwd):/app -w /app python:3.10-slim bash -c "pip install pytest pydantic wpipe pyyaml && pytest tests/"
+docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/app:/app/app -v "$(pwd):/app" -w /app python:3.10-slim bash -c "pip install --no-cache-dir pytest pydantic wpipe pyyaml optuna celery redis wredis==1.1.1 sqlalchemy && pytest tests/"
