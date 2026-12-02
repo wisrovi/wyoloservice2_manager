@@ -4,7 +4,6 @@ import os
 from typing import Any
 
 import gradio as gr  # pylint: disable=import-error
-import redis  # pylint: disable=import-error
 import uvicorn  # pylint: disable=import-error
 import yaml  # type: ignore # pylint: disable=import-error
 from fastapi import FastAPI, HTTPException, Request
@@ -15,6 +14,7 @@ from sqlalchemy import create_engine, text  # pylint: disable=import-error
 from sqlalchemy.orm import sessionmaker  # pylint: disable=import-error
 
 from app.celery_config import app as celery_app
+from app.utils.wredis_client import create_wredis_client
 from UI.launcher import demo as launcher_demo
 
 app = FastAPI(
@@ -175,8 +175,8 @@ async def get_study_trials(study_name: str) -> dict[str, Any]:
 async def get_queues() -> dict[str, Any]:
     """Get queues status."""
     try:
-        # Connect directly to redis to get queue lengths
-        r = redis.Redis.from_url(os.getenv("REDIS_URL", f"redis://{CONTROL_HOST}:23437/0"))
+        # Connect via corporate wredis client to get queue lengths
+        r = create_wredis_client(os.getenv("REDIS_URL", f"redis://{CONTROL_HOST}:23437/0"))
 
         # Define the queues we care about in the manager
         monitored_queues = ["managers", "gpus_high", "gpus_medium", "gpus_low", "gpus_debug"]
@@ -224,9 +224,7 @@ async def get_active_tasks() -> dict[str, Any]:
 async def purge_queue(queue_name: str) -> dict[str, Any]:
     """Clear a specific Redis queue."""
     try:
-        import redis
-
-        r = redis.Redis.from_url(os.getenv("REDIS_URL", f"redis://{CONTROL_HOST}:23437/0"))
+        r = create_wredis_client(os.getenv("REDIS_URL", f"redis://{CONTROL_HOST}:23437/0"))
         r.delete(queue_name)
         return {"status": "success", "message": f"Queue '{queue_name}' cleared successfully."}
     except Exception as e:
@@ -237,9 +235,7 @@ async def purge_queue(queue_name: str) -> dict[str, Any]:
 async def purge_unacked() -> dict[str, Any]:
     """Clear only unacknowledged tasks (phantom tasks)."""
     try:
-        import redis
-
-        r = redis.Redis.from_url(os.getenv("REDIS_URL", f"redis://{CONTROL_HOST}:23437/0"))
+        r = create_wredis_client(os.getenv("REDIS_URL", f"redis://{CONTROL_HOST}:23437/0"))
         # Celery with Redis uses these keys for unacked tasks
         r.delete("unacked")
         r.delete("unacked_index")
@@ -252,9 +248,7 @@ async def purge_unacked() -> dict[str, Any]:
 async def purge_all() -> dict[str, Any]:
     """Full Redis database reset (Extreme)."""
     try:
-        import redis
-
-        r = redis.Redis.from_url(os.getenv("REDIS_URL", f"redis://{CONTROL_HOST}:23437/0"))
+        r = create_wredis_client(os.getenv("REDIS_URL", f"redis://{CONTROL_HOST}:23437/0"))
         r.flushdb()
         return {"status": "success", "message": "Full cluster reset completed."}
     except Exception as e:
