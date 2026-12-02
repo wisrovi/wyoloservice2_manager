@@ -1,5 +1,21 @@
 # Changelog - Orchestrator Manager
 
+## [1.2.4] - 2026-12-01
+### Fixed
+- **Optuna Storage Resolution & Safe SQLite Fallback (`app/user_orchestrator.py`):**
+  - Prioritized `OPTUNA_DB_URL` environment variable when configured, defaulted PostgreSQL database name to `os.getenv("POSTGRES_DB", "wyoloservice")`, and updated the SQLite fallback path to `/tmp/optuna_study.db` (automatically creating parent directories instead of failing on missing `/src/optuna_study.db`).
+- **Case-Insensitive Sampler Aliases (`resolve_optuna_sampler`):**
+  - Normalized sampler strings case-insensitively (`tpe` / `tpesampler` -> `TPESampler`, `cmaes` / `cmaessampler` -> `CmaEsSampler`, `random` / `randomsampler` -> `RandomSampler`).
+- **Per-Run Progress Tracking (`StudyProgressRecorder`):**
+  - Tracked per-run completed trials via `run_completed_trials` starting at `0` for each `manage_study` invocation so reusing `study_name` across runs never corrupts `completed_trials` or `eta`.
+- **End-to-End Study Cancellation & `active_trial` Cleanup:**
+  - Checked `study:{study_id}:cancel` and `study:{study_id}:cancelled` before optimization starts, prior to each retry in `OptunaTrialObjective`, and every second inside `wait_for_result` (`queue_checker.py`).
+  - Set `task:{job.id}:cancel = "1"`, revoked active Celery trial tasks with `terminate=True`, stopped the Optuna study, returned `{"status": "cancelled", "study_name": ..., "best_params": {}, "best_value": 0.0}` safely when 0 trials completed, and guaranteed `study:{study_id}:active_trial` cleanup in a `finally:` block.
+- **All-Trials-Failed Detection & Error Reporting:**
+  - Tracked `succeeded_in_run` on `OptunaTrialObjective`, persisted failure details to `study:{study_id}:error` in Redis, and raised `RuntimeError(f"All trials failed for study {study_id}: {last_error}")` when zero trials succeed in the current run instead of returning fake `0.0` or stale prior-run metrics.
+  - Migrated all direct `redis` client imports across Manager orchestrator, callbacks, trial objective, and UI modules to corporate `wredis` (`wredis==1.1.1` / `RedisHashManager`).
+- Bumped Manager version to `v1.2.4`.
+
 ## [2.2.0] - 2026-11-06
 ### Added
 - **WPipe Architecture & Quality Compliance:** Fully migrated manager service to standard WPipe microservice architecture:
