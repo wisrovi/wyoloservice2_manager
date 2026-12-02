@@ -3,6 +3,7 @@
   <a href="https://wisrovi.dev"><img src="https://img.shields.io/badge/Author-wisrovi.dev-111827?style=for-the-badge&logo=google-chrome&logoColor=white" alt="Portal" /></a>
   <a href="https://orcid.org/0009-0005-0710-1861"><img src="https://img.shields.io/badge/ORCID-0009--0005--0710--1861-A6CE39?style=for-the-badge&logo=orcid&logoColor=white" alt="ORCID" /></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License" /></a>
+  <img src="https://img.shields.io/badge/version-v1.2.4-blue.svg?style=for-the-badge" alt="Version" />
 </p>
 
 # Orchestrator Manager
@@ -22,7 +23,7 @@
 - **Distributed Task Execution:** Celery (Redis broker & result backend)
 - **Hyperparameter Optimization:** Optuna (TPESampler, RandomSampler, CmaEsSampler, MedianPruner, HyperbandPruner)
 - **Database & Persistence:** PostgreSQL via SQLAlchemy and Optuna RDBStorage (`optuna_db`)
-- **Telemetry & Validation:** Redis, PyYAML, Pydantic, Rich
+- **Telemetry & Validation:** Corporate `wredis` (`RedisHashManager`), PyYAML, Pydantic, Rich
 
 ## Running Tests
 To run the unit tests in a clean and isolated Docker container:
@@ -102,6 +103,7 @@ If you use this project in academic research, you are required to cite this repo
 
 
 ## Changelog
+- **v1.2.4 (2026-12-01)**: Honored `OPTUNA_DB_URL` and `POSTGRES_DB` (default `wyoloservice`) with safe SQLite fallback to `/tmp/optuna_study.db`, added case-insensitive sampler aliases (`tpe`/`TPESampler`, `cmaes`/`CmaEsSampler`, `random`/`RandomSampler`), tracked per-run completed trial counts (`run_completed_trials`) in `StudyProgressRecorder`, implemented end-to-end cancellation (`study:{id}:cancel` / `study:{id}:cancelled`) revoking worker tasks (`terminate=True`) and cleaning up `active_trial` safely even with 0 completed trials, guaranteed `study:{id}:active_trial` deletion in `finally:`, and raised explicit `RuntimeError("All trials failed for study ...")` with `study:{id}:error` Redis persistence when zero trials succeed in the current run.
 - **v2.2.0**: Migrated manager service to standard WPipe microservice architecture with declarative `pipelines.py`, typed `dto/` packages, and modularized SRP utilities in `app/utils/` (`config_resolver.py`, `search_space_parser.py`, `queue_checker.py`, `study_callbacks.py`, `trial_objective.py`). Pinned all dependencies in `requirements.txt` and co-located unit test suite in `app/tests/`.
 - **v2.1.0**: Added smart defaults resolution engine (`resolve_study_configuration` and `resolve_style`) in `user_orchestrator.py` mapping vision task styles to Optuna fitness metrics, and auto-resolving minimal YAML training configs.
 - **v2.0.1**: Fixed trial counter overflow in Optuna sweeper progress recording by capping completed trials to configured maximum `n_trials`.
