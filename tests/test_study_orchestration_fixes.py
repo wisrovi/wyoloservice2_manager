@@ -368,3 +368,69 @@ def test_wredis_client_factory_instantiates_redis_hash_manager():
         mock_cls.assert_called_once_with(host="192.168.10.252", port=23437, db=1, verbose=False)
         assert client is mock_hm.redis_client  # nosec B101
         assert mock_hm.redis_client.connection_pool.connection_kwargs["socket_timeout"] == 3.0  # nosec B101
+
+
+def test_v125_revoked_meta_trials_list_trial_id_and_invoker_scoped_revoke():
+    """Validates v1.2.5 REVOKED metadata detection, trials list telemetry, trial_id injection, and revoke destination."""
+    import app as app_pkg
+
+    uo, qc, sc, to, _ = _ensure_real_manager_modules()
+    assert app_pkg.__version__ == "1.2.5"  # nosec B101
+    assert uo.VERSION == "v1.2.5"  # nosec B101
+
+    fake_redis = FakeRedis()
+    fake_redis.set("celery-task-meta-study-rev-01", json.dumps({"status": "REVOKED", "result": None}))
+    assert sc.is_study_cancelled(fake_redis, "study-rev-01") is True  # nosec B101
+
+    recorder = sc.StudyProgressRecorder(
+        broker_url="redis://localhost:23437/0",
+        full_config={"study_id": "study-hist-01", "sweeper": {"n_trials": 3, "direction": "maximize"}},
+    )
+    fake_trial = MagicMock()
+    fake_trial.number = 0
+    fake_trial.params = {"lr0": 0.005}
+    with patch("app.utils.study_callbacks.create_wredis_client", return_value=fake_redis):
+        recorder.record_progress(0, trial=fake_trial, value=0.84)
+
+    trials_saved = json.loads(fake_redis.kv["study:study-hist-01:trials"][0])
+    assert trials_saved == [  # nosec B101
+        {
+            "trial": 0,
+            "trial_number": 0,
+            "value": 0.84,
+            "fitness": 0.84,
+            "state": "COMPLETE",
+            "params": {"lr0": 0.005},
+        }
+    ]
+    prog_saved = json.loads(fake_redis.kv["study:study-hist-01:progress"][0])
+    assert prog_saved["current_trial"] == 1  # nosec B101
+    assert prog_saved["trial_number"] == 0  # nosec B101
+    assert prog_saved["best_fitness"] == 0.84  # nosec B101
+
+    fake_celery = MagicMock()
+    fake_celery.conf.broker_url = "redis://localhost:23437/0"
+    obj = to.OptunaTrialObjective(celery_app=fake_celery, full_config={"study_id": "study-hist-01"})
+    built_cfg = obj._build_trial_config(fake_trial)
+    assert built_cfg["trial_number"] == 0  # nosec B101
+    assert built_cfg["trial_id"] == "0"  # nosec B101
+
+    fake_inspector = MagicMock()
+    fake_inspector.active_queues.return_value = {
+        "celery@NAS_Train_service": [{"name": "managers"}],
+        "celery@neuralforge-manager-0": [{"name": "managers"}],
+        "celery@mgr-custom": [{"name": "managers"}],
+        "celery@invoker-node-01": [{"name": "gpus_high"}, {"name": "192.168.10.68"}],
+    }
+    fake_celery.control.inspect.return_value = fake_inspector
+    fake_redis.set("study:study-scoped:cancel", "1")
+    job = FakeAsyncJob(job_id="job-scoped-1", ready_sequence=[False])
+    with pytest.raises(sc.StudyCancelledError):
+        qc.wait_for_result(job, redis_client=fake_redis, study_id="study-scoped", celery_app=fake_celery)
+
+    fake_celery.control.revoke.assert_called_once_with(
+        "job-scoped-1",
+        terminate=True,
+        signal="SIGTERM",
+        destination=["celery@invoker-node-01"],
+    )
