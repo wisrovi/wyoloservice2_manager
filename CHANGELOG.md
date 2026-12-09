@@ -1,5 +1,18 @@
 # Changelog - Orchestrator Manager
 
+## [1.2.5] - 2026-12-02
+### Fixed
+- **Trial Metadata Injection & Active Queue Diagnostics (`app/utils/trial_objective.py`):**
+  - Injected `trial_config["trial_number"] = trial.number` and `trial_config["trial_id"] = str(trial.number)` before dispatching `tasks.train_on_gpu_simple`, and logged a clear warning when `check_queue_active` detects no online consumers on the target queue.
+- **Revoked Task Detection & Rich Trial History Telemetry (`app/utils/study_callbacks.py`):**
+  - Extended `is_study_cancelled` to inspect `celery-task-meta-{study_id}` in Redis and return `True` when `"status"` is `"REVOKED"`.
+  - Enhanced `StudyProgressRecorder.record_progress` to append completed trial summaries (`trial`, `trial_number`, `value`, `fitness`, `state`, `params`) to `study:{study_id}:trials` (`ex=604800`) and include `current_trial`, `trial_number`, and `best_fitness` in `study:{study_id}:progress`.
+- **Invoker-Scoped Task Revocation (`app/utils/queue_checker.py`):**
+  - Inspected active worker queues prior to calling `celery_app.control.revoke(..., terminate=True)` and passed `destination=invoker_workers` (excluding `NAS_Train_service`, `neuralforge-manager`, and `managers`-queue workers) so thread-pool manager workers never receive `terminate=True`.
+- **Manager UI Database Default (`UI/main.py`):**
+  - Aligned default PostgreSQL database name from `optuna_db` to `os.getenv("POSTGRES_DB", "wyoloservice")`.
+- Bumped Manager version to `v1.2.5`.
+
 ## [1.2.4] - 2026-12-01
 ### Fixed
 - **Optuna Storage Resolution & Safe SQLite Fallback (`app/user_orchestrator.py`):**
