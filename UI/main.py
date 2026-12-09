@@ -30,8 +30,15 @@ app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), na
 
 # Database setup
 CONTROL_HOST = os.getenv("CONTROL_HOST", "192.168.10.252")
-# Explicitly use the remote port for PostgreSQL (23436)
-OPTUNA_DB_URL = f"postgresql://postgres:postgres@{CONTROL_HOST}:23436/optuna_db"  # pragma: allowlist secret
+POSTGRES_USER = os.getenv("POSTGRES_USER", "postgres")
+POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "postgres")
+POSTGRES_PORT = os.getenv("POSTGRES_PORT", "23436")
+POSTGRES_DB = os.getenv("POSTGRES_DB", "wyoloservice")
+_DEFAULT_DB_URL = (
+    f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}"  # pragma: allowlist secret
+    f"@{CONTROL_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
+)
+OPTUNA_DB_URL = os.getenv("OPTUNA_DB_URL", _DEFAULT_DB_URL)
 
 engine = create_engine(OPTUNA_DB_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
