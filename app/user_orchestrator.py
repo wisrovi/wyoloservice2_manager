@@ -39,36 +39,16 @@ from .utils.study_callbacks import (
 from .utils.trial_objective import OptunaTrialObjective
 from .utils.wredis_client import create_wredis_client
 
-VERSION: str = "v1.2.4"
+VERSION: str = "v1.2.5"
 
 
 def create_objective(full_config: dict[str, Any]) -> OptunaTrialObjective:
-    """Instantiate Optuna trial objective callable for study execution.
-
-    Args:
-        full_config (dict[str, Any]): Complete study configuration.
-
-    Returns:
-        OptunaTrialObjective: Callable objective object for trial evaluations.
-    """
+    """Instantiate Optuna trial objective callable for study execution."""
     return OptunaTrialObjective(celery_app=celery_app, full_config=full_config)
 
 
 def resolve_optuna_sampler(sampler_name: Any) -> Any:
-    """Resolve Optuna sampler instance from case-insensitive name or alias.
-
-    Supports `'tpe'` / `'TPESampler'`, `'cmaes'` / `'CmaEsSampler'`, and
-    `'random'` / `'RandomSampler'` regardless of letter case.
-
-    Args:
-        sampler_name (Any): Configured sampler string.
-
-    Returns:
-        Any: Instantiated Optuna sampler object.
-
-    Raises:
-        ValueError: If sampler_name does not match a supported Optuna sampler.
-    """
+    """Resolve Optuna sampler instance from case-insensitive name or alias."""
     normalized = str(sampler_name or "TPESampler").strip().lower().replace("_", "").replace("-", "")
     if normalized in ("tpe", "tpesampler"):
         return optuna.samplers.TPESampler()
@@ -80,11 +60,7 @@ def resolve_optuna_sampler(sampler_name: Any) -> Any:
 
 
 def _resolve_primary_optuna_url() -> str:
-    """Build primary Optuna database URL honoring OPTUNA_DB_URL and POSTGRES_DB.
-
-    Returns:
-        str: SQLAlchemy database connection URL.
-    """
+    """Build primary Optuna database URL honoring OPTUNA_DB_URL and POSTGRES_DB."""
     explicit_url = os.getenv("OPTUNA_DB_URL", "").strip()
     if explicit_url:
         return explicit_url
@@ -97,11 +73,7 @@ def _resolve_primary_optuna_url() -> str:
 
 
 def _init_optuna_storage() -> RDBStorage:
-    """Connect to configured Optuna RDB or fall back to `/tmp/optuna_study.db` SQLite.
-
-    Returns:
-        RDBStorage: Initialized relational database storage backend.
-    """
+    """Connect to configured Optuna RDB or fall back to `/tmp/optuna_study.db` SQLite."""
     storage_url = _resolve_primary_optuna_url()
     try:
         storage = RDBStorage(storage_url, skip_compatibility_check=True)
@@ -115,11 +87,7 @@ def _init_optuna_storage() -> RDBStorage:
 
 
 def _connect_redis_safely() -> Any:
-    """Create a Redis client connected to the Celery broker URL.
-
-    Returns:
-        Any: Connected Redis client or None on failure.
-    """
+    """Create a Redis client connected to the Celery broker URL."""
     try:
         return create_wredis_client(celery_app.conf.broker_url, socket_timeout=3.0)
     except Exception:  # pylint: disable=broad-exception-caught
@@ -127,65 +95,30 @@ def _connect_redis_safely() -> Any:
 
 
 def _cancelled_response(study_name: str) -> dict[str, Any]:
-    """Return canonical study result payload for cancelled studies.
-
-    Args:
-        study_name (str): Name of the cancelled Optuna study.
-
-    Returns:
-        dict[str, Any]: Cancelled status result dictionary.
-    """
-    return {
-        "status": "cancelled",
-        "study_name": study_name,
-        "best_params": {},
-        "best_value": 0.0,
-    }
+    """Return canonical study result payload for cancelled studies."""
+    return {"status": "cancelled", "study_name": study_name, "best_params": {}, "best_value": 0.0}
 
 
-def _record_study_failure_and_raise(
-    r_client: Any,
-    study_id: str,
-    last_error: str,
-    redis_ttl: int,
-) -> NoReturn:
-    """Persist study error message in Redis and raise a clear RuntimeError.
-
-    Args:
-        r_client (Any): Connected Redis client or None.
-        study_id (str): Optuna study task identifier.
-        last_error (str): Root failure message from failed trial executions.
-        redis_ttl (int): Expiration time in seconds for the error key.
-
-    Raises:
-        RuntimeError: Always raised with full study ID and failure cause.
-    """
+def _record_study_failure_and_raise(r_client: Any, study_id: str, last_error: str, redis_ttl: int) -> NoReturn:
+    """Persist study error message in Redis and raise a clear RuntimeError."""
     if r_client is not None and study_id:
         with contextlib.suppress(Exception):
             r_client.set(f"study:{study_id}:error", last_error, ex=redis_ttl)
     raise RuntimeError(f"All trials failed for study {study_id}: {last_error}")
 
 
+def _resolve_current_task_id(fallback_id: Any) -> str:
+    """Extract Celery current_task request ID safely without reflection builtins."""
+    with contextlib.suppress(Exception):
+        if current_task is not None and current_task.request is not None and current_task.request.id:
+            return str(current_task.request.id)
+    return str(fallback_id or "unknown")
+
+
 @celery_app.task(name="tasks.manage_study")
 def manage_study(full_config: dict[str, Any]) -> dict[str, Any]:  # pylint: disable=too-many-locals
-    """Orchestrate entire Optuna study dispatching trials to Celery worker queues.
-
-    Args:
-        full_config (dict[str, Any]): Complete study configuration.
-
-    Returns:
-        dict[str, Any]: Study results including best parameters and objective value.
-
-    Raises:
-        ValueError: If an unsupported sampler name is specified.
-        RuntimeError: If all trials in the current run fail.
-    """
-    try:
-        req_id = getattr(getattr(current_task, "request", None), "id", None)
-        full_config["study_id"] = str(req_id) if req_id else str(full_config.get("study_id") or "unknown")
-    except Exception:  # pylint: disable=broad-exception-caught
-        full_config["study_id"] = str(full_config.get("study_id") or "unknown")
-
+    """Orchestrate entire Optuna study dispatching trials to Celery worker queues."""
+    full_config["study_id"] = _resolve_current_task_id(full_config.get("study_id"))
     study_id = str(full_config.get("study_id", "unknown"))
     resolve_study_configuration(full_config)
     redis_ttl = resolve_redis_ttl_seconds(full_config)
@@ -223,12 +156,7 @@ def manage_study(full_config: dict[str, Any]) -> dict[str, Any]:  # pylint: disa
         objective_func = OptunaTrialObjective(celery_app=celery_app, full_config=full_config)
 
         try:
-            study.optimize(
-                objective_func,
-                n_trials=n_trials,
-                callbacks=[cancel_callback],
-                catch=(TrialExecutionError,),
-            )
+            study.optimize(objective_func, n_trials=n_trials, callbacks=[cancel_callback], catch=(TrialExecutionError,))
         except StudyCancelledError:
             return _cancelled_response(study_name)
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -262,6 +190,7 @@ __all__ = [
     "TASK_FITNESS_MAP",
     "VERSION",
     "StudyCancelledError",
+    "StudyProgressRecorder",
     "TrialExecutionError",
     "check_queue_active",
     "create_objective",
