@@ -1,5 +1,11 @@
 # Changelog - Orchestrator Manager
 
+## [1.2.6] - 2026-12-11
+### Fixed
+- **Thread-Safe Optuna SQLite Fallback (`app/user_orchestrator.py`):**
+  - Protected SQLite fallback initialization (`_init_optuna_storage`) with a module-level `threading.Lock()` (`_OPTUNA_SQLITE_LOCK`) and `connect_args={"timeout": 30}`, serializing `optuna.create_study(..., study_name="test_connection", load_if_exists=True)` so concurrent `-P threads` tasks never race on `CREATE TABLE studies` (`sqlite3.OperationalError: table studies already exists`).
+- Bumped Manager version to `v1.2.6`.
+
 ## [1.2.5] - 2026-12-02
 ### Fixed
 - **Trial Metadata Injection & Active Queue Diagnostics (`app/utils/trial_objective.py`):**
