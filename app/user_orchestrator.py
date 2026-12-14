@@ -8,6 +8,7 @@ import contextlib
 import json
 import os
 import tempfile
+import threading
 import time
 from typing import Any, NoReturn
 
@@ -39,7 +40,8 @@ from .utils.study_callbacks import (
 from .utils.trial_objective import OptunaTrialObjective
 from .utils.wredis_client import create_wredis_client
 
-VERSION: str = "v1.2.5"
+VERSION: str = "v1.2.6"
+_OPTUNA_SQLITE_LOCK = threading.Lock()
 
 
 def create_objective(full_config: dict[str, Any]) -> OptunaTrialObjective:
@@ -83,7 +85,14 @@ def _init_optuna_storage() -> RDBStorage:
         default_sqlite = os.path.join(tempfile.gettempdir(), "optuna_study.db")
         sqlite_path = os.path.abspath(os.getenv("OPTUNA_SQLITE_PATH", default_sqlite))
         os.makedirs(os.path.dirname(sqlite_path), exist_ok=True)
-        return RDBStorage(f"sqlite:///{sqlite_path}", skip_compatibility_check=True)
+        with _OPTUNA_SQLITE_LOCK:
+            storage = RDBStorage(
+                f"sqlite:///{sqlite_path}",
+                skip_compatibility_check=True,
+                engine_kwargs={"connect_args": {"timeout": 30}},
+            )
+            optuna.create_study(storage=storage, study_name="test_connection", load_if_exists=True)
+            return storage
 
 
 def _connect_redis_safely() -> Any:
