@@ -3,7 +3,7 @@
   <a href="https://wisrovi.dev"><img src="https://img.shields.io/badge/Author-wisrovi.dev-111827?style=for-the-badge&logo=google-chrome&logoColor=white" alt="Portal" /></a>
   <a href="https://orcid.org/0009-0005-0710-1861"><img src="https://img.shields.io/badge/ORCID-0009--0005--0710--1861-A6CE39?style=for-the-badge&logo=orcid&logoColor=white" alt="ORCID" /></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License" /></a>
-  <img src="https://img.shields.io/badge/version-v1.2.5-blue.svg?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/version-v1.2.6-blue.svg?style=for-the-badge" alt="Version" />
 </p>
 
 # Orchestrator Manager
@@ -103,6 +103,7 @@ If you use this project in academic research, you are required to cite this repo
 
 
 ## Changelog
+- **v1.2.6 (2026-12-11)**: Protected `_init_optuna_storage` SQLite fallback initialization with `_OPTUNA_SQLITE_LOCK` (`threading.Lock`) and `timeout=30` in `app/user_orchestrator.py` to prevent concurrent `CREATE TABLE studies` race conditions on thread-pool Celery workers.
 - **v1.2.5 (2026-12-02)**: Injected `trial_number` and `trial_id` into dispatched worker trial configs (`trial_objective.py`) with active-queue warning diagnostics, extended `is_study_cancelled` to detect `REVOKED` status in `celery-task-meta-{study_id}`, enriched `StudyProgressRecorder.record_progress` to persist completed trial records to `study:{study_id}:trials` (`ex=604800`) and include `current_trial`/`trial_number`/`best_fitness` in `study:{study_id}:progress`, scoped `celery_app.control.revoke(..., terminate=True)` strictly to `destination=invoker_workers` (excluding `NAS_Train_service`, `neuralforge-manager`, and `managers`-queue workers), and updated `UI/main.py` default PostgreSQL database to `POSTGRES_DB=wyoloservice`.
 - **v1.2.4 (2026-12-01)**: Honored `OPTUNA_DB_URL` and `POSTGRES_DB` (default `wyoloservice`) with safe SQLite fallback to `/tmp/optuna_study.db`, added case-insensitive sampler aliases (`tpe`/`TPESampler`, `cmaes`/`CmaEsSampler`, `random`/`RandomSampler`), tracked per-run completed trial counts (`run_completed_trials`) in `StudyProgressRecorder`, implemented end-to-end cancellation (`study:{id}:cancel` / `study:{id}:cancelled`) revoking worker tasks (`terminate=True`) and cleaning up `active_trial` safely even with 0 completed trials, guaranteed `study:{id}:active_trial` deletion in `finally:`, and raised explicit `RuntimeError("All trials failed for study ...")` with `study:{id}:error` Redis persistence when zero trials succeed in the current run.
 - **v2.2.0**: Migrated manager service to standard WPipe microservice architecture with declarative `pipelines.py`, typed `dto/` packages, and modularized SRP utilities in `app/utils/` (`config_resolver.py`, `search_space_parser.py`, `queue_checker.py`, `study_callbacks.py`, `trial_objective.py`). Pinned all dependencies in `requirements.txt` and co-located unit test suite in `app/tests/`.
