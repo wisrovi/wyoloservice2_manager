@@ -375,8 +375,8 @@ def test_v125_revoked_meta_trials_list_trial_id_and_invoker_scoped_revoke():
     import app as app_pkg
 
     uo, qc, sc, to, _ = _ensure_real_manager_modules()
-    assert app_pkg.__version__ == "1.2.5"  # nosec B101
-    assert uo.VERSION == "v1.2.5"  # nosec B101
+    assert app_pkg.__version__ == "1.2.6"  # nosec B101
+    assert uo.VERSION == "v1.2.6"  # nosec B101
 
     fake_redis = FakeRedis()
     fake_redis.set("celery-task-meta-study-rev-01", json.dumps({"status": "REVOKED", "result": None}))
@@ -434,3 +434,23 @@ def test_v125_revoked_meta_trials_list_trial_id_and_invoker_scoped_revoke():
         signal="SIGTERM",
         destination=["celery@invoker-node-01"],
     )
+
+
+def test_v126_sqlite_fallback_thread_safety(tmp_path, monkeypatch):
+    """Validates v1.2.6 concurrent SQLite fallback initialization does not race on CREATE TABLE studies."""
+    import concurrent.futures
+
+    uo, _, _, _, _ = _ensure_real_manager_modules()
+    sqlite_file = tmp_path / "concurrent_optuna.db"
+    monkeypatch.setenv("OPTUNA_DB_URL", "postgresql://postgres:bad@127.0.0.1:1/nonexistent")
+    monkeypatch.setenv("OPTUNA_SQLITE_PATH", str(sqlite_file))
+
+    def _init_worker():
+        return uo._init_optuna_storage()
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        futures = [pool.submit(_init_worker) for _ in range(6)]
+        storages = [f.result(timeout=15) for f in futures]
+
+    assert len(storages) == 6  # nosec B101
+    assert sqlite_file.exists()  # nosec B101
