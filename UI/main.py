@@ -262,6 +262,30 @@ async def purge_all() -> dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
+@app.post("/api/dataset/eda")
+async def generate_dataset_eda(request: Request) -> dict[str, Any]:
+    """Trigger corporate EDA generation on demand for a mounted dataset path."""
+    try:
+        body = await request.json()
+        dataset_path = str(body.get("dataset_path", "")).strip()
+        if not dataset_path:
+            raise HTTPException(status_code=400, detail="dataset_path is required")
+        from wyolo_data_prep.eda import EdaConfig, run_corporate_eda
+
+        cfg = EdaConfig(
+            dataset_path=dataset_path,
+            task_type=str(body.get("task_type", "detect")),
+            report_dir=str(body.get("report_dir", "/tmp/eda_report")),
+            language=str(body.get("language", "es")),
+            enable_llm=bool(body.get("enable_llm", True)),
+        )
+        return {"status": "success", "eda": run_corporate_eda(cfg)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
 # Mount Gradio Launcher
 app = gr.mount_gradio_app(app, launcher_demo, path="/launcher")
 
